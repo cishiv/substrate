@@ -1,0 +1,76 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+
+	"github.com/spf13/viper"
+)
+
+type Config struct {
+	NotesDir string      `mapstructure:"notes_dir"`
+	Agent    AgentConfig `mapstructure:"agent"`
+}
+
+type AgentConfig struct {
+	OpenRouterAPIKey string `mapstructure:"openrouter_api_key"`
+	PlannerModel     string `mapstructure:"planner_model"`
+	ExecutorModel    string `mapstructure:"executor_model"`
+	DataDir          string `mapstructure:"data_dir"`
+	Debug            bool   `mapstructure:"debug"`
+}
+
+func Load(dirOverride string) (Config, error) {
+	viper.SetConfigName("config")
+	viper.SetConfigType("yaml")
+
+	// Search paths
+	viper.AddConfigPath(".")
+	viper.AddConfigPath("$HOME/.config/notes-mvp")
+	viper.AddConfigPath("$HOME/.notes-mvp")
+
+	// Environment variables
+	viper.SetEnvPrefix("NOTES")
+	viper.AutomaticEnv()
+
+	// Defaults
+	homeDir, _ := os.UserHomeDir()
+	defaultNotesDir := filepath.Join(homeDir, "notes")
+	defaultDataDir := filepath.Join(homeDir, ".notes-mvp", "data")
+	viper.SetDefault("notes_dir", defaultNotesDir)
+	viper.SetDefault("agent.planner_model", "anthropic/claude-3-haiku")
+	viper.SetDefault("agent.executor_model", "anthropic/claude-sonnet-4")
+	viper.SetDefault("agent.data_dir", defaultDataDir)
+
+	// Bind environment variables
+	_ = viper.BindEnv("agent.openrouter_api_key", "OPENROUTER_API_KEY")
+	_ = viper.BindEnv("agent.debug", "NOTES_DEBUG")
+
+	// Read config file (ignore if not found)
+	_ = viper.ReadInConfig()
+
+	var cfg Config
+	if err := viper.Unmarshal(&cfg); err != nil {
+		return Config{}, err
+	}
+
+	// CLI flag override takes precedence
+	if dirOverride != "" {
+		cfg.NotesDir = dirOverride
+	}
+
+	// Expand ~ in paths
+	if len(cfg.NotesDir) >= 2 && cfg.NotesDir[:2] == "~/" {
+		cfg.NotesDir = filepath.Join(homeDir, cfg.NotesDir[2:])
+	}
+	if len(cfg.Agent.DataDir) >= 2 && cfg.Agent.DataDir[:2] == "~/" {
+		cfg.Agent.DataDir = filepath.Join(homeDir, cfg.Agent.DataDir[2:])
+	}
+
+	// Ensure notes directory exists
+	if err := os.MkdirAll(cfg.NotesDir, 0755); err != nil {
+		return Config{}, err
+	}
+
+	return cfg, nil
+}

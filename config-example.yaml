@@ -1,0 +1,8 @@
+# Notes MVP Configuration
+agent:
+    openrouter_api_key: ""
+    planner_model: "anthropic/claude-3-haiku"
+    executor_model: "anthropic/claude-sonnet-4"
+    debug: true
+notes_dir: ~/notes
+
