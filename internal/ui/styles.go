@@ -83,4 +83,9 @@ var (
 	WarningStyle = lipgloss.NewStyle().
 			Foreground(Warning).
 			Bold(true)
+
+	// Saved indicator
+	SavedIndicator = lipgloss.NewStyle().
+			Foreground(Success).
+			Italic(true)
 )

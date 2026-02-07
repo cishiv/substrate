@@ -102,7 +102,7 @@ func TreeListHelp() string {
 }
 
 func EditorHelp() string {
-	return "ctrl+s: save | ctrl+p: preview | ctrl+o: follow link | esc: back"
+	return "ctrl+s: save | ctrl+z: undo | ctrl+p: preview | ctrl+o: follow link | esc: back"
 }
 
 func PreviewHelp() string {

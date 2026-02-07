@@ -65,3 +65,14 @@ type TickMsg struct {
 type GraphBuiltMsg struct {
 	Graph *graph.LinkGraph
 }
+
+// AutoSaveTickMsg triggers periodic auto-save check
+type AutoSaveTickMsg struct {
+	Time time.Time
+}
+
+// AutoSaveDoneMsg signals save completed (for indicator timing)
+type AutoSaveDoneMsg struct{}
+
+// HideSavedIndicatorMsg hides the "Saved" indicator
+type HideSavedIndicatorMsg struct{}

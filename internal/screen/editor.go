@@ -2,6 +2,7 @@ package screen
 
 import (
 	"strings"
+	"time"
 
 	"notes-mvp/internal/messages"
 	"notes-mvp/internal/note"
@@ -14,18 +15,23 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+const autoSaveInterval = 3 * time.Second
+const savedIndicatorDuration = 2 * time.Second
+
 type EditorModel struct {
-	textarea     textarea.Model
-	note         *note.Note
-	store        *note.Store
-	dirty        bool
-	width        int
-	height       int
-	err          error
-	showPopup    bool
-	popupItems   []string
-	popupIndex   int
-	partialStart int
+	textarea           textarea.Model
+	note               *note.Note
+	store              *note.Store
+	dirty              bool
+	width              int
+	height             int
+	err                error
+	showPopup          bool
+	popupItems         []string
+	popupIndex         int
+	partialStart       int
+	lastSaved          time.Time
+	showSavedIndicator bool
 }
 
 func NewEditorModel(n *note.Note, store *note.Store) EditorModel {
@@ -43,7 +49,19 @@ func NewEditorModel(n *note.Note, store *note.Store) EditorModel {
 }
 
 func (m EditorModel) Init() tea.Cmd {
-	return textarea.Blink
+	return tea.Batch(textarea.Blink, autoSaveTickCmd())
+}
+
+func autoSaveTickCmd() tea.Cmd {
+	return tea.Tick(autoSaveInterval, func(t time.Time) tea.Msg {
+		return messages.AutoSaveTickMsg{Time: t}
+	})
+}
+
+func hideSavedIndicatorCmd() tea.Cmd {
+	return tea.Tick(savedIndicatorDuration, func(t time.Time) tea.Msg {
+		return messages.HideSavedIndicatorMsg{}
+	})
 }
 
 func (m EditorModel) Update(msg tea.Msg) (EditorModel, tea.Cmd) {
@@ -55,6 +73,34 @@ func (m EditorModel) Update(msg tea.Msg) (EditorModel, tea.Cmd) {
 		m.height = msg.Height
 		m.textarea.SetWidth(msg.Width - 4)
 		m.textarea.SetHeight(msg.Height - 6)
+
+	case messages.AutoSaveTickMsg:
+		// Continue the ticker
+		cmds = append(cmds, autoSaveTickCmd())
+		// Auto-save if dirty
+		if m.dirty {
+			m.note.Content = m.textarea.Value()
+			if err := m.store.Save(m.note); err != nil {
+				m.err = err
+				return m, tea.Batch(cmds...)
+			}
+			m.dirty = false
+			m.lastSaved = msg.Time
+			m.err = nil
+			cmds = append(cmds, func() tea.Msg {
+				return messages.AutoSaveDoneMsg{}
+			})
+		}
+		return m, tea.Batch(cmds...)
+
+	case messages.AutoSaveDoneMsg:
+		m.showSavedIndicator = true
+		cmds = append(cmds, hideSavedIndicatorCmd())
+		return m, tea.Batch(cmds...)
+
+	case messages.HideSavedIndicatorMsg:
+		m.showSavedIndicator = false
+		return m, nil
 
 	case tea.KeyMsg:
 		// Handle popup navigation
@@ -99,10 +145,13 @@ func (m EditorModel) Update(msg tea.Msg) (EditorModel, tea.Cmd) {
 				return m, nil
 			}
 			m.dirty = false
+			m.lastSaved = time.Now()
 			m.err = nil
-			return m, func() tea.Msg {
-				return messages.NoteSavedMsg{Note: m.note}
-			}
+			m.showSavedIndicator = true
+			return m, tea.Batch(
+				func() tea.Msg { return messages.NoteSavedMsg{Note: m.note} },
+				hideSavedIndicatorCmd(),
+			)
 
 		case key.Matches(msg, ui.Keys.Preview):
 			// Save first if dirty
@@ -134,7 +183,10 @@ func (m EditorModel) Update(msg tea.Msg) (EditorModel, tea.Cmd) {
 				// Save current state first
 				if m.dirty {
 					m.note.Content = content
-					_ = m.store.Save(m.note)
+					if err := m.store.Save(m.note); err != nil {
+						m.err = err
+						return m, nil
+					}
 					m.dirty = false
 				}
 				target := link.Target
@@ -189,10 +241,12 @@ func (m EditorModel) Update(msg tea.Msg) (EditorModel, tea.Cmd) {
 func (m EditorModel) View() string {
 	var b strings.Builder
 
-	// Title bar with dirty indicator (show full path)
+	// Title bar with dirty/saved indicator (show full path)
 	title := m.note.RelPath
 	if m.dirty {
 		title = ui.DirtyIndicator.Render("● ") + title
+	} else if m.showSavedIndicator {
+		title = title + ui.SavedIndicator.Render(" (Saved)")
 	}
 	b.WriteString(ui.EditorTitleStyle.Render(title))
 	b.WriteString("\n")
@@ -255,4 +309,5 @@ func (m *EditorModel) SetNote(n *note.Note) {
 	m.err = nil
 	m.showPopup = false
 	m.popupItems = nil
+	m.showSavedIndicator = false
 }
