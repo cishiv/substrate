@@ -1,8 +1,6 @@
 package app
 
 import (
-	"time"
-
 	"notes-mvp/internal/agent"
 	"notes-mvp/internal/config"
 	"notes-mvp/internal/db"
@@ -68,6 +66,18 @@ func New(cfg config.Config) (Model, error) {
 	return m, nil
 }
 
+// Cleanup releases resources (e.g., database connections)
+func (m *Model) Cleanup() error {
+	if m.agentDB != nil {
+		logger.Debug("Closing agent database")
+		if err := m.agentDB.Close(); err != nil {
+			logger.Error("Failed to close database: %v", err)
+			return err
+		}
+	}
+	return nil
+}
+
 func (m *Model) initAgent() error {
 	logger.Info("Initializing agent...")
 	logger.Debug("Agent config: dataDir=%s plannerModel=%s executorModel=%s apiKey=%s",
@@ -120,14 +130,7 @@ func (m Model) Init() tea.Cmd {
 		m.treeList.Init(),
 		tea.EnterAltScreen,
 		buildGraphCmd(m.store),
-		tickCmd(),
 	)
-}
-
-func tickCmd() tea.Cmd {
-	return tea.Tick(30*time.Second, func(t time.Time) tea.Msg {
-		return messages.TickMsg{Time: t}
-	})
 }
 
 func buildGraphCmd(store *note.Store) tea.Cmd {
@@ -197,16 +200,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case messages.TickMsg:
-		// Schedule next tick and rebuild graph if not already building
-		var cmds []tea.Cmd
-		cmds = append(cmds, tickCmd())
-		if !m.graphBuilding {
-			m.graphBuilding = true
-			cmds = append(cmds, buildGraphCmd(m.store))
-		}
-		return m, tea.Batch(cmds...)
-
 	case messages.GraphBuiltMsg:
 		m.linkGraph = msg.Graph
 		m.graphBuilding = false
@@ -222,7 +215,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// Reinitialize agent with new settings
 		if m.agentDB != nil {
-			m.agentDB.Close()
+			if err := m.agentDB.Close(); err != nil {
+				logger.Error("Failed to close database during settings update: %v", err)
+				m.err = err
+				return m, nil
+			}
 		}
 		m.agentDB = nil
 		m.llmClient = nil
@@ -288,7 +285,10 @@ func (m Model) switchScreen(msg messages.SwitchScreenMsg) (Model, tea.Cmd) {
 
 	case messages.ScreenList:
 		// Refresh tree list
-		_ = m.store.Scan()
+		if err := m.store.Scan(); err != nil {
+			logger.Error("Failed to scan notes directory: %v", err)
+			m.err = err
+		}
 		m.treeList = screen.NewTreeListModel(m.store)
 		return m, tea.WindowSize()
 

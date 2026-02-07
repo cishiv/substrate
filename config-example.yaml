@@ -1,8 +1,20 @@
 # Notes MVP Configuration
+#
+# Agent configuration for AI-powered note management
 agent:
+    # OpenRouter API key (required for agent features)
+    # Can also be set via OPENROUTER_API_KEY environment variable
     openrouter_api_key: ""
+
+    # Model for planning agent actions (lightweight, fast)
     planner_model: "anthropic/claude-3-haiku"
+
+    # Model for executing and responding (more capable)
     executor_model: "anthropic/claude-sonnet-4"
+
+    # Enable debug logging
     debug: true
+
+# Directory where notes are stored
 notes_dir: ~/notes
 

@@ -81,19 +81,29 @@ func (s *Store) List() []*Note {
 	return notes
 }
 
+// loadContent ensures a note's content is loaded from disk
+func (s *Store) loadContent(note *Note) error {
+	if note.loaded {
+		return nil
+	}
+
+	content, err := os.ReadFile(note.Path)
+	if err != nil {
+		return fmt.Errorf("failed to read note: %w", err)
+	}
+	note.Content = string(content)
+	note.loaded = true
+	return nil
+}
+
 func (s *Store) GetByRelPath(relPath string) (*Note, error) {
 	note, exists := s.notesByRelPath[relPath]
 	if !exists {
 		return nil, fmt.Errorf("note not found: %s", relPath)
 	}
 
-	if !note.loaded {
-		content, err := os.ReadFile(note.Path)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read note: %w", err)
-		}
-		note.Content = string(content)
-		note.loaded = true
+	if err := s.loadContent(note); err != nil {
+		return nil, err
 	}
 
 	return note, nil
@@ -104,13 +114,8 @@ func (s *Store) GetByRelPath(relPath string) (*Note, error) {
 func (s *Store) Resolve(target string) (*Note, error) {
 	// Try exact relPath match first
 	if note, exists := s.notesByRelPath[target]; exists {
-		if !note.loaded {
-			content, err := os.ReadFile(note.Path)
-			if err != nil {
-				return nil, fmt.Errorf("failed to read note: %w", err)
-			}
-			note.Content = string(content)
-			note.loaded = true
+		if err := s.loadContent(note); err != nil {
+			return nil, err
 		}
 		return note, nil
 	}
@@ -125,13 +130,8 @@ func (s *Store) Get(name string) (*Note, error) {
 		return nil, fmt.Errorf("note not found: %s", name)
 	}
 
-	if !note.loaded {
-		content, err := os.ReadFile(note.Path)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read note: %w", err)
-		}
-		note.Content = string(content)
-		note.loaded = true
+	if err := s.loadContent(note); err != nil {
+		return nil, err
 	}
 
 	return note, nil

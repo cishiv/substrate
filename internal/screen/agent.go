@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"notes-mvp/internal/agent"
-	"notes-mvp/internal/llm"
+	"notes-mvp/internal/logger"
 	"notes-mvp/internal/messages"
 	"notes-mvp/internal/ui"
 
@@ -76,16 +76,23 @@ func (m AgentModel) Update(msg tea.Msg) (AgentModel, tea.Cmd) {
 		inputHeight := 5
 		footerHeight := 2
 
+		wasReady := m.ready
 		if !m.ready {
 			m.viewport = viewport.New(msg.Width-4, msg.Height-headerHeight-inputHeight-footerHeight)
 			m.viewport.YPosition = headerHeight
 			m.ready = true
+			logger.Debug("[UI] Viewport initialized, ready=true, size=%dx%d", msg.Width, msg.Height)
 		} else {
 			m.viewport.Width = msg.Width - 4
 			m.viewport.Height = msg.Height - headerHeight - inputHeight - footerHeight
 		}
 
 		m.textarea.SetWidth(msg.Width - 4)
+
+		// Re-render chat if viewport just became ready and there's existing history
+		if !wasReady && m.ready && len(m.chatHistory) > 0 {
+			logger.Debug("[UI] Viewport now ready, re-rendering %d messages", len(m.chatHistory))
+		}
 		m.renderChat()
 
 	case tea.KeyMsg:
@@ -129,6 +136,7 @@ func (m AgentModel) Update(msg tea.Msg) (AgentModel, tea.Cmd) {
 
 			// Add user message to history
 			m.chatHistory = append(m.chatHistory, chatMessage{role: "user", content: input})
+			logger.Debug("[UI] User message added to chatHistory, total=%d, ready=%v", len(m.chatHistory), m.ready)
 			m.textarea.Reset()
 			m.thinking = true
 			m.streamContent = ""
@@ -139,6 +147,7 @@ func (m AgentModel) Update(msg tea.Msg) (AgentModel, tea.Cmd) {
 
 	case AgentResponseMsg:
 		m.thinking = false
+		logger.Debug("[UI] AgentResponseMsg received, err=%v", msg.Err)
 		if msg.Err != nil {
 			m.err = msg.Err
 			m.renderChat()
@@ -149,6 +158,7 @@ func (m AgentModel) Update(msg tea.Msg) (AgentModel, tea.Cmd) {
 			m.awaitConfirm = true
 			m.confirmPrompt = msg.Response.ConfirmPrompt
 			m.chatHistory = append(m.chatHistory, chatMessage{role: "assistant", content: msg.Response.Content})
+			logger.Debug("[UI] Confirmation required, added assistant message, total=%d", len(m.chatHistory))
 		} else {
 			// Use streamed content if available, otherwise use response content
 			content := m.streamContent
@@ -156,6 +166,7 @@ func (m AgentModel) Update(msg tea.Msg) (AgentModel, tea.Cmd) {
 				content = msg.Response.Content
 			}
 			m.chatHistory = append(m.chatHistory, chatMessage{role: "assistant", content: content})
+			logger.Debug("[UI] Added assistant response, total=%d, contentLen=%d", len(m.chatHistory), len(content))
 		}
 
 		m.streamContent = ""
@@ -180,14 +191,10 @@ func (m AgentModel) Update(msg tea.Msg) (AgentModel, tea.Cmd) {
 
 func (m *AgentModel) sendMessage(input string) tea.Cmd {
 	return func() tea.Msg {
-		// Set up stream handler
-		m.agent.SetStreamHandler(func(delta llm.StreamDelta) error {
-			if delta.Content != "" {
-				// We can't send tea.Msg from here directly, but we'll capture content
-				m.streamContent += delta.Content
-			}
-			return nil
-		})
+		// TODO: Implement proper streaming with channel-based approach
+		// Current limitation: stream handler can't send tea.Msg to runtime
+		// For now, using non-streaming responses
+		m.agent.SetStreamHandler(nil)
 
 		resp, err := m.agent.ProcessInput(context.Background(), input)
 		return AgentResponseMsg{Response: resp, Err: err}
@@ -202,6 +209,12 @@ func (m *AgentModel) confirmAction(confirmed bool) tea.Cmd {
 }
 
 func (m *AgentModel) renderChat() {
+	// Don't render if viewport is not ready
+	if !m.ready {
+		logger.Debug("[UI] renderChat called but viewport not ready, skipping")
+		return
+	}
+
 	var sb strings.Builder
 
 	// Render chat history
@@ -230,12 +243,14 @@ func (m *AgentModel) renderChat() {
 		sb.WriteString("\n")
 	}
 
+	logger.Debug("[UI] renderChat: setting viewport content, historyLen=%d, contentLen=%d", len(m.chatHistory), sb.Len())
 	m.viewport.SetContent(sb.String())
 	m.viewport.GotoBottom()
 }
 
 func (m AgentModel) View() string {
 	if !m.ready {
+		logger.Debug("[UI] View called but not ready, showing Loading...")
 		return "Loading..."
 	}
 

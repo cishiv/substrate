@@ -1,12 +1,12 @@
-# substrate
+# notes-mvp
 
 A terminal note-taking app with wiki-link support and graph visualization. Built with Go and [Bubble Tea](https://github.com/charmbracelet/bubbletea).
 
-![Go](https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white)
+![Go](https://img.shields.io/badge/Go-1.22-00ADD8?logo=go&logoColor=white)
 
 ## What it does
 
-substrate manages a directory of markdown files. You navigate notes in a tree view, edit them with autocomplete for `[[wiki-links]]`, and visualize connections between notes in a graph.
+notes-mvp manages a directory of markdown files. You navigate notes in a tree view, edit them with autocomplete for `[[wiki-links]]`, and visualize connections between notes in a graph.
 
 Notes are plain markdown files on disk. No database, no lock-in.
 
@@ -22,15 +22,11 @@ Notes are plain markdown files on disk. No database, no lock-in.
 
 ## Install
 
-```sh
-go install github.com/cishiv/substrate/cmd/notes@latest
-```
-
-Or build from source:
+Build from source:
 
 ```sh
-git clone https://github.com/cishiv/substrate
-cd substrate
+git clone https://github.com/yourusername/notes-mvp
+cd notes-mvp
 go build -o notes ./cmd/notes
 ```
 
@@ -49,8 +45,8 @@ notes -dir=/path/to/notes
 The app looks for `config.yaml` in these locations:
 
 1. Current directory
-2. `$HOME/.config/substrate/`
-3. `$HOME/.substrate/`
+2. `$HOME/.config/notes-mvp/`
+3. `$HOME/.notes-mvp/`
 
 Environment variables with `NOTES_` prefix also work.
 

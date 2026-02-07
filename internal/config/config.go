@@ -7,6 +7,12 @@ import (
 	"github.com/spf13/viper"
 )
 
+// Default model constants
+const (
+	DefaultPlannerModel  = "anthropic/claude-3-haiku"
+	DefaultExecutorModel = "anthropic/claude-sonnet-4"
+)
+
 type Config struct {
 	NotesDir string      `mapstructure:"notes_dir"`
 	Agent    AgentConfig `mapstructure:"agent"`
@@ -38,16 +44,22 @@ func Load(dirOverride string) (Config, error) {
 	defaultNotesDir := filepath.Join(homeDir, "notes")
 	defaultDataDir := filepath.Join(homeDir, ".notes-mvp", "data")
 	viper.SetDefault("notes_dir", defaultNotesDir)
-	viper.SetDefault("agent.planner_model", "anthropic/claude-3-haiku")
-	viper.SetDefault("agent.executor_model", "anthropic/claude-sonnet-4")
+	viper.SetDefault("agent.planner_model", DefaultPlannerModel)
+	viper.SetDefault("agent.executor_model", DefaultExecutorModel)
 	viper.SetDefault("agent.data_dir", defaultDataDir)
 
-	// Bind environment variables
-	_ = viper.BindEnv("agent.openrouter_api_key", "OPENROUTER_API_KEY")
-	_ = viper.BindEnv("agent.debug", "NOTES_DEBUG")
+	// Bind environment variables (errors are non-fatal for environment binding)
+	if err := viper.BindEnv("agent.openrouter_api_key", "OPENROUTER_API_KEY"); err != nil {
+		// Continue - environment binding failure is non-fatal
+	}
+	if err := viper.BindEnv("agent.debug", "NOTES_DEBUG"); err != nil {
+		// Continue - environment binding failure is non-fatal
+	}
 
-	// Read config file (ignore if not found)
-	_ = viper.ReadInConfig()
+	// Read config file (not finding a config file is non-fatal)
+	if err := viper.ReadInConfig(); err != nil {
+		// Continue - missing config file just means using defaults
+	}
 
 	var cfg Config
 	if err := viper.Unmarshal(&cfg); err != nil {

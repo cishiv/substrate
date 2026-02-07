@@ -3,18 +3,32 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"notes-mvp/internal/llm"
 	"notes-mvp/internal/note"
 )
 
+// Tool name constants
+const (
+	ToolListNotes   = "list_notes"
+	ToolReadNote    = "read_note"
+	ToolSearchNotes = "search_notes"
+	ToolDeleteNote  = "delete_note"
+)
+
+// Validation constants
+const (
+	MaxSearchQueryLength = 1000
+)
+
 // ToolResult contains the result of executing a tool
 type ToolResult struct {
-	Output           string
-	RequireConfirm   bool
-	ConfirmAction    string
-	ConfirmArgs      map[string]any
+	Output         string
+	RequireConfirm bool
+	ConfirmAction  string
+	ConfirmArgs    map[string]any
 }
 
 // ToolRegistry manages available tools
@@ -33,7 +47,7 @@ func (r *ToolRegistry) Definitions() []llm.Tool {
 		{
 			Type: "function",
 			Function: llm.ToolFunction{
-				Name:        "list_notes",
+				Name:        ToolListNotes,
 				Description: "List all notes in the notes directory. Returns note names and paths.",
 				Parameters: map[string]any{
 					"type":       "object",
@@ -45,7 +59,7 @@ func (r *ToolRegistry) Definitions() []llm.Tool {
 		{
 			Type: "function",
 			Function: llm.ToolFunction{
-				Name:        "read_note",
+				Name:        ToolReadNote,
 				Description: "Read the content of a specific note. Use the note name or relative path.",
 				Parameters: map[string]any{
 					"type": "object",
@@ -62,7 +76,7 @@ func (r *ToolRegistry) Definitions() []llm.Tool {
 		{
 			Type: "function",
 			Function: llm.ToolFunction{
-				Name:        "search_notes",
+				Name:        ToolSearchNotes,
 				Description: "Search for notes containing specific text. Returns matching notes with snippets.",
 				Parameters: map[string]any{
 					"type": "object",
@@ -79,7 +93,7 @@ func (r *ToolRegistry) Definitions() []llm.Tool {
 		{
 			Type: "function",
 			Function: llm.ToolFunction{
-				Name:        "delete_note",
+				Name:        ToolDeleteNote,
 				Description: "Request to delete a note. This requires user confirmation before execution.",
 				Parameters: map[string]any{
 					"type": "object",
@@ -110,15 +124,15 @@ func (r *ToolRegistry) Execute(name, argsJSON string) (*ToolResult, error) {
 	}
 
 	switch name {
-	case "list_notes":
+	case ToolListNotes:
 		return r.listNotes()
-	case "read_note":
+	case ToolReadNote:
 		noteName, _ := args["name"].(string)
 		return r.readNote(noteName)
-	case "search_notes":
+	case ToolSearchNotes:
 		query, _ := args["query"].(string)
 		return r.searchNotes(query)
-	case "delete_note":
+	case ToolDeleteNote:
 		noteName, _ := args["name"].(string)
 		reason, _ := args["reason"].(string)
 		return r.deleteNote(noteName, reason)
@@ -130,7 +144,7 @@ func (r *ToolRegistry) Execute(name, argsJSON string) (*ToolResult, error) {
 // ExecuteConfirmed executes a confirmed action (like delete)
 func (r *ToolRegistry) ExecuteConfirmed(action string, args map[string]any) (*ToolResult, error) {
 	switch action {
-	case "delete_note":
+	case ToolDeleteNote:
 		noteName, _ := args["name"].(string)
 		return r.executeDelete(noteName)
 	default:
@@ -157,6 +171,13 @@ func (r *ToolRegistry) readNote(name string) (*ToolResult, error) {
 		return &ToolResult{Output: "Error: note name is required"}, nil
 	}
 
+	// Validate input - prevent path traversal attacks
+	if strings.Contains(name, "..") || strings.HasPrefix(name, "/") {
+		return &ToolResult{Output: "Error: invalid note name - path traversal not allowed"}, nil
+	}
+	// Clean the path to normalize separators
+	name = filepath.Clean(name)
+
 	n, err := r.store.Resolve(name)
 	if err != nil {
 		return &ToolResult{Output: fmt.Sprintf("Note not found: %s", name)}, nil
@@ -171,6 +192,11 @@ func (r *ToolRegistry) readNote(name string) (*ToolResult, error) {
 func (r *ToolRegistry) searchNotes(query string) (*ToolResult, error) {
 	if query == "" {
 		return &ToolResult{Output: "Error: search query is required"}, nil
+	}
+
+	// Validate query length to prevent resource exhaustion
+	if len(query) > MaxSearchQueryLength {
+		return &ToolResult{Output: fmt.Sprintf("Error: search query too long (max %d characters)", MaxSearchQueryLength)}, nil
 	}
 
 	notes := r.store.List()
@@ -231,6 +257,17 @@ func (r *ToolRegistry) deleteNote(name, reason string) (*ToolResult, error) {
 		return &ToolResult{Output: "Error: note name is required"}, nil
 	}
 
+	// Validate input - prevent path traversal attacks
+	if strings.Contains(name, "..") || strings.HasPrefix(name, "/") {
+		return &ToolResult{Output: "Error: invalid note name - path traversal not allowed"}, nil
+	}
+	// Clean the path to normalize separators
+	name = filepath.Clean(name)
+
+	if reason == "" {
+		return &ToolResult{Output: "Error: deletion reason is required"}, nil
+	}
+
 	n, err := r.store.Resolve(name)
 	if err != nil {
 		return &ToolResult{Output: fmt.Sprintf("Note not found: %s", name)}, nil
@@ -240,7 +277,7 @@ func (r *ToolRegistry) deleteNote(name, reason string) (*ToolResult, error) {
 	return &ToolResult{
 		Output:         fmt.Sprintf("Requesting to delete note '%s'.\nReason: %s\n\nAwaiting user confirmation...", n.RelPath, reason),
 		RequireConfirm: true,
-		ConfirmAction:  "delete_note",
+		ConfirmAction:  ToolDeleteNote,
 		ConfirmArgs: map[string]any{
 			"name":   n.RelPath,
 			"reason": reason,
@@ -249,6 +286,12 @@ func (r *ToolRegistry) deleteNote(name, reason string) (*ToolResult, error) {
 }
 
 func (r *ToolRegistry) executeDelete(name string) (*ToolResult, error) {
+	// Validate input even in confirmed execution
+	if strings.Contains(name, "..") || strings.HasPrefix(name, "/") {
+		return &ToolResult{Output: "Error: invalid note name - path traversal not allowed"}, nil
+	}
+	name = filepath.Clean(name)
+
 	n, err := r.store.Resolve(name)
 	if err != nil {
 		return &ToolResult{Output: fmt.Sprintf("Note not found: %s", name)}, nil

@@ -37,8 +37,16 @@ func main() {
 	}
 
 	p := tea.NewProgram(model, tea.WithAltScreen())
-	if _, err := p.Run(); err != nil {
+	finalModel, err := p.Run()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error running app: %v\n", err)
 		os.Exit(1)
+	}
+
+	// Cleanup resources
+	if m, ok := finalModel.(app.Model); ok {
+		if err := m.Cleanup(); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: cleanup failed: %v\n", err)
+		}
 	}
 }
