@@ -3,6 +3,8 @@ package db
 import (
 	"database/sql"
 	"time"
+
+	"notes-mvp/internal/logger"
 )
 
 // Conversation represents a chat conversation
@@ -139,7 +141,9 @@ func (s *ConversationStore) AddMessage(convID int64, role, content string, toolC
 	}
 
 	// Touch conversation to update timestamp
-	_, _ = s.db.conn.Exec("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", convID)
+	if _, err := s.db.conn.Exec("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", convID); err != nil {
+		logger.Error("Failed to update conversation timestamp: %v", err)
+	}
 
 	return s.GetMessageByID(id)
 }

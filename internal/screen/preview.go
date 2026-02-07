@@ -108,7 +108,8 @@ func (m *PreviewModel) renderContent() {
 
 	// Render wiki-links as markdown links for display
 	content := m.note.Content
-	for _, link := range m.links {
+	for i := len(m.links) - 1; i >= 0; i-- {
+		link := m.links[i]
 		display := link.Target
 		if link.Display != "" {
 			display = link.Display

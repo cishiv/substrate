@@ -57,23 +57,6 @@ var ExecutorModels = []ModelConfig{
 		MaxTokens:   8192,
 		Temperature: 0.7,
 	},
-	{
-		ID:          "anthropic/claude-3-haiku",
-		Name:        "Claude 3 Haiku (Fast)",
-		Provider:    "Anthropic",
-		MaxTokens:   4096,
-		Temperature: 0.7,
-	},
-}
-
-// DefaultPlannerModel returns the default planner model ID
-func DefaultPlannerModel() string {
-	return "anthropic/claude-3-haiku"
-}
-
-// DefaultExecutorModel returns the default executor model ID
-func DefaultExecutorModel() string {
-	return "anthropic/claude-sonnet-4"
 }
 
 // GetModelConfig returns the config for a model ID

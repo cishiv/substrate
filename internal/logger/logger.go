@@ -75,7 +75,9 @@ func log(level, format string, args ...any) {
 	message := fmt.Sprintf(format, args...)
 	line := fmt.Sprintf("%s [%s] %s\n", timestamp, level, message)
 
-	logFile.WriteString(line)
+	if _, err := logFile.WriteString(line); err != nil {
+		fmt.Fprintf(os.Stderr, "logger: failed to write: %v\n", err)
+	}
 }
 
 // MaskAPIKey returns a masked version of an API key for logging

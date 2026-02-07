@@ -1,8 +1,11 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+
+	"notes-mvp/internal/logger"
 
 	"github.com/spf13/viper"
 )
@@ -40,7 +43,10 @@ func Load(dirOverride string) (Config, error) {
 	viper.AutomaticEnv()
 
 	// Defaults
-	homeDir, _ := os.UserHomeDir()
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return Config{}, fmt.Errorf("failed to get home directory: %w", err)
+	}
 	defaultNotesDir := filepath.Join(homeDir, "notes")
 	defaultDataDir := filepath.Join(homeDir, ".notes-mvp", "data")
 	viper.SetDefault("notes_dir", defaultNotesDir)
@@ -50,10 +56,10 @@ func Load(dirOverride string) (Config, error) {
 
 	// Bind environment variables (errors are non-fatal for environment binding)
 	if err := viper.BindEnv("agent.openrouter_api_key", "OPENROUTER_API_KEY"); err != nil {
-		// Continue - environment binding failure is non-fatal
+		logger.Error("Failed to bind env OPENROUTER_API_KEY: %v", err)
 	}
 	if err := viper.BindEnv("agent.debug", "NOTES_DEBUG"); err != nil {
-		// Continue - environment binding failure is non-fatal
+		logger.Error("Failed to bind env NOTES_DEBUG: %v", err)
 	}
 
 	// Read config file (not finding a config file is non-fatal)

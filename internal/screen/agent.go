@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"notes-mvp/internal/agent"
+	"notes-mvp/internal/llm"
 	"notes-mvp/internal/logger"
 	"notes-mvp/internal/messages"
 	"notes-mvp/internal/ui"
@@ -33,6 +34,8 @@ type AgentModel struct {
 	textarea      textarea.Model
 	chatHistory   []chatMessage
 	streamContent string
+	streamCh      chan AgentStreamMsg
+	doneCh        chan AgentResponseMsg
 	width         int
 	height        int
 	ready         bool
@@ -175,6 +178,7 @@ func (m AgentModel) Update(msg tea.Msg) (AgentModel, tea.Cmd) {
 	case AgentStreamMsg:
 		m.streamContent += msg.Content
 		m.renderChat()
+		return m, waitForStream(m.streamCh, m.doneCh)
 	}
 
 	// Update textarea
@@ -189,16 +193,36 @@ func (m AgentModel) Update(msg tea.Msg) (AgentModel, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
-func (m *AgentModel) sendMessage(input string) tea.Cmd {
+func waitForStream(streamCh <-chan AgentStreamMsg, doneCh <-chan AgentResponseMsg) tea.Cmd {
 	return func() tea.Msg {
-		// TODO: Implement proper streaming with channel-based approach
-		// Current limitation: stream handler can't send tea.Msg to runtime
-		// For now, using non-streaming responses
-		m.agent.SetStreamHandler(nil)
+		select {
+		case chunk := <-streamCh:
+			return chunk
+		case done := <-doneCh:
+			return done
+		}
+	}
+}
+
+func (m *AgentModel) sendMessage(input string) tea.Cmd {
+	streamCh := make(chan AgentStreamMsg, 100)
+	doneCh := make(chan AgentResponseMsg, 1)
+	m.streamCh = streamCh
+	m.doneCh = doneCh
+
+	go func() {
+		m.agent.SetStreamHandler(func(delta llm.StreamDelta) error {
+			if delta.Content != "" {
+				streamCh <- AgentStreamMsg{Content: delta.Content}
+			}
+			return nil
+		})
 
 		resp, err := m.agent.ProcessInput(context.Background(), input)
-		return AgentResponseMsg{Response: resp, Err: err}
-	}
+		doneCh <- AgentResponseMsg{Response: resp, Err: err}
+	}()
+
+	return waitForStream(streamCh, doneCh)
 }
 
 func (m *AgentModel) confirmAction(confirmed bool) tea.Cmd {

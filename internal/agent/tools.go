@@ -127,14 +127,26 @@ func (r *ToolRegistry) Execute(name, argsJSON string) (*ToolResult, error) {
 	case ToolListNotes:
 		return r.listNotes()
 	case ToolReadNote:
-		noteName, _ := args["name"].(string)
+		noteName, ok := args["name"].(string)
+		if !ok {
+			return nil, fmt.Errorf("tool %s: 'name' argument must be a string", name)
+		}
 		return r.readNote(noteName)
 	case ToolSearchNotes:
-		query, _ := args["query"].(string)
+		query, ok := args["query"].(string)
+		if !ok {
+			return nil, fmt.Errorf("tool %s: 'query' argument must be a string", name)
+		}
 		return r.searchNotes(query)
 	case ToolDeleteNote:
-		noteName, _ := args["name"].(string)
-		reason, _ := args["reason"].(string)
+		noteName, ok := args["name"].(string)
+		if !ok {
+			return nil, fmt.Errorf("tool %s: 'name' argument must be a string", name)
+		}
+		reason, ok := args["reason"].(string)
+		if !ok {
+			return nil, fmt.Errorf("tool %s: 'reason' argument must be a string", name)
+		}
 		return r.deleteNote(noteName, reason)
 	default:
 		return nil, fmt.Errorf("unknown tool: %s", name)
@@ -145,7 +157,10 @@ func (r *ToolRegistry) Execute(name, argsJSON string) (*ToolResult, error) {
 func (r *ToolRegistry) ExecuteConfirmed(action string, args map[string]any) (*ToolResult, error) {
 	switch action {
 	case ToolDeleteNote:
-		noteName, _ := args["name"].(string)
+		noteName, ok := args["name"].(string)
+		if !ok {
+			return nil, fmt.Errorf("confirmed action %s: 'name' argument must be a string", action)
+		}
 		return r.executeDelete(noteName)
 	default:
 		return nil, fmt.Errorf("unknown confirmed action: %s", action)

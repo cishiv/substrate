@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"notes-mvp/internal/logger"
 	"notes-mvp/internal/note"
 	"notes-mvp/internal/parser"
 )
@@ -12,6 +13,7 @@ func Build(store *note.Store) *LinkGraph {
 	for _, n := range notes {
 		loaded, err := store.GetByRelPath(n.RelPath)
 		if err != nil {
+			logger.Error("Graph build: failed to load note %s: %v", n.RelPath, err)
 			continue
 		}
 

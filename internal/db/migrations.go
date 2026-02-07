@@ -39,12 +39,6 @@ func (db *DB) migrate() error {
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_id ON messages(conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_tool_calls_message_id ON tool_calls(message_id)`,
 
-		// Updated_at trigger for conversations
-		`CREATE TRIGGER IF NOT EXISTS update_conversation_timestamp
-		AFTER UPDATE ON conversations
-		BEGIN
-			UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
-		END`,
 	}
 
 	for _, migration := range migrations {
